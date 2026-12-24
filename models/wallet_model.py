@@ -203,8 +203,8 @@ class WalletTransferModel(BaseModel):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     source_wallet_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{WalletTables.WALLETS}.id"), nullable=False, index=True)
     destination_wallet_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{WalletTables.WALLETS}.id"), nullable=False, index=True)
-    debit_transaction_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{WalletTables.TRANSACTIONS}.id"), nullable=False)
-    credit_transaction_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{WalletTables.TRANSACTIONS}.id"), nullable=False)
+    debit_transaction_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    credit_transaction_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     status: Mapped[TransferStatus] = mapped_column(
         Enum(TransferStatus, native_enum=False),
         default=TransferStatus.COMPLETED,
@@ -217,8 +217,16 @@ class WalletTransferModel(BaseModel):
 
     source_wallet: Mapped["WalletModel"] = relationship("WalletModel", foreign_keys=[source_wallet_id], lazy="selectin")
     destination_wallet: Mapped["WalletModel"] = relationship("WalletModel", foreign_keys=[destination_wallet_id], lazy="selectin")
-    debit_transaction: Mapped["WalletTransactionModel"] = relationship("WalletTransactionModel", foreign_keys=[debit_transaction_id], lazy="selectin")
-    credit_transaction: Mapped["WalletTransactionModel"] = relationship("WalletTransactionModel", foreign_keys=[credit_transaction_id], lazy="selectin")
+    debit_transaction: Mapped["WalletTransactionModel"] = relationship(
+        "WalletTransactionModel",
+        primaryjoin="foreign(WalletTransferModel.debit_transaction_id) == WalletTransactionModel.id",
+        lazy="selectin",
+    )
+    credit_transaction: Mapped["WalletTransactionModel"] = relationship(
+        "WalletTransactionModel",
+        primaryjoin="foreign(WalletTransferModel.credit_transaction_id) == WalletTransactionModel.id",
+        lazy="selectin",
+    )
 
     def to_dict(self) -> dict:
         return {

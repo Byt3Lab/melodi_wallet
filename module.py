@@ -45,13 +45,27 @@ class MelodiWalletModule(ApplicationModule):
 
         await self.app.db.create_all([
             WalletModel,
-            WalletTransactionModel,
-            WalletTransferModel,
             WalletBalanceModel,
             WalletLimitModel,
             WalletSecurityModel,
             WalletBranchConfigModel,
         ])
+        if getattr(self.app, "db", None) is not None and self.app.db.is_postgresql():
+            import importlib
+            from core.db.partitioning import ensure_partitioned_table_pg
+            from .config import WalletTables
+            mig_mod = importlib.import_module("modules.melodi_wallet.migrations.001_partition_transactions")
+            async with self.app.db.get_session() as session:
+                await ensure_partitioned_table_pg(
+                    session,
+                    WalletTables.TRANSACTIONS,
+                    mig_mod.build_wallet_transactions_pg_ddl(),
+                    serial_column="id",
+                    index_sqls=mig_mod.WALLET_TRANSACTIONS_PG_INDEXES,
+                    drop_incoming_fks=True,
+                )
+                await session.commit()
+        await self.app.db.create_all([WalletTransactionModel, WalletTransferModel])
 
         try:
             from .config import WalletTables
@@ -69,6 +83,21 @@ class MelodiWalletModule(ApplicationModule):
         # Migrations dev
         if self.app.server.app.debug:
             await self.run_dev_migrations()
+
+        try:
+            from .config import WalletTables
+            self.register_partitioned_table(
+                table_name=WalletTables.TRANSACTIONS,
+                column="created_at",
+                interval="yearly",
+                precreate=2,
+                create_default=True,
+                retention_periods=None,
+                retention_action="detach",
+                description="Ledger des transactions portefeuille (conservation légale)",
+            )
+        except Exception:
+            pass
 
         # Enregistrement des routes d'administration Web
         self.admin_router.add_route("", WalletWebController.admin_dashboard, methods=["GET", "POST"])
@@ -115,6 +144,27 @@ class MelodiWalletModule(ApplicationModule):
         for tool_dict in self._get_mcp_tools_definitions():
             self.register_contribution("mcp_tools", tool_dict)
         await self.integration_with_module("melodi_mcp", self._register_mcp_tools)
+        await self.integration_with_module("melodi_payment", self._integrate_with_payment)
+
+    async def _integrate_with_payment(self) -> None:
+        """Déclare le moyen de paiement MELODI Wallet dans le hub central melodi_payment."""
+        hm = getattr(self.app, "hook_manager", None)
+        if not hm or not getattr(hm, "action", None):
+            return
+        try:
+            await hm.action.execute(
+                "melodi_payment",
+                "payment.providers.upsert",
+                {
+                    "code": "MELODI_WALLET",
+                    "name": "MELODI Wallet",
+                    "provider_type": "wallet",
+                    "is_active": True,
+                    "source_module": "melodi_wallet",
+                },
+            )
+        except Exception:
+            pass
 
     def _get_mcp_tools_definitions(self) -> list[dict[str, Any]]:
         """Définit les outils MCP exposés aux assistants IA pour la gestion des portefeuilles."""
