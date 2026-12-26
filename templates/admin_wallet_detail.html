@@ -137,7 +137,7 @@
               <th class="pe-3">{{ t('melodi_wallet.statut', 'Statut') }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="wallet-ledger-tbody">
             {% for tx in transactions %}
             {% set dir = tx.direction.value if tx.direction.value is defined else tx.direction|string %}
             {% set st = tx.status.value if tx.status.value is defined else tx.status|string %}
@@ -169,7 +169,7 @@
               </td>
             </tr>
             {% else %}
-            <tr>
+            <tr data-ds-pagination-ignore>
               <td colspan="9" class="text-center py-5 text-muted">
                 <img src="/static_base_icons?name=list" style="width: 48px; height: 48px;" class="d-block mx-auto mb-2 opacity-50">
                 <p class="mb-0">{{ t('melodi_wallet.aucune_ecriture_comptable_dans', 'Aucune écriture comptable dans le grand livre.') }}</p>
@@ -178,6 +178,9 @@
             {% endfor %}
           </tbody>
         </table>
+      </div>
+      <div class="px-3 pb-2">
+        <ds-pagination target="#wallet-ledger-tbody" per-page="20"></ds-pagination>
       </div>
     </div>
   </div>

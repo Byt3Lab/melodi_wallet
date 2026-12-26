@@ -52,21 +52,16 @@ class WalletLimitService:
             raise ValueError(f"Plafond quotidien de paiement dépassé : Limite de {limit} {wallet.currency_code}/jour. (Cumul aujourd'hui + demande: {total_today})")
 
     @staticmethod
-    async def validate_branch_wallet_limit(session: AsyncSession, user_id: str, branch_id: str):
+    async def validate_branch_wallet_limit(session: AsyncSession, user_id: str, branch_id: str, *, app=None):
         if not branch_id or not str(branch_id).strip():
             raise ValueError("Une agence d'attachement (branch_id) est obligatoirement requise pour créer un portefeuille.")
 
-        try:
-            from modules.melodi_branches.models.branch_model import BranchModel
-            branch = await session.get(BranchModel, str(branch_id))
-            if not branch:
-                raise ValueError(f"L'agence spécifiée #{branch_id} est introuvable en base de données.")
-            if hasattr(branch, "is_active") and not branch.is_active:
-                raise ValueError(f"L'agence '{branch.name}' est inactive.")
-        except Exception as e:
-            if "introuvable" in str(e) or "inactive" in str(e) or "obligatoirement" in str(e):
-                raise
-            print(f"Notice validating branch: {e}")
+        from modules.melodi_wallet.services.branch_client import get_branch
+
+        branch = await get_branch(str(branch_id), app=app)
+        if branch is not None:
+            if branch.get("is_active") is False:
+                raise ValueError(f"L'agence '{branch.get('name', branch_id)}' est inactive.")
 
         config = await WalletRepository.get_branch_config(session, str(branch_id))
         if not config.is_enabled:

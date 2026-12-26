@@ -74,7 +74,8 @@ class MelodiWalletModule(ApplicationModule):
                 query_type="write"
             )
         except Exception as e:
-            print(f"Error adding branch_id to wallets table: {e}")
+            import logging
+            logging.getLogger("melodi_wallet.module").warning("Error adding branch_id to wallets table: %s", e)
 
     async def load(self):
         """Initialisation et démarrage du module Wallet."""
@@ -475,10 +476,11 @@ class MelodiWalletModule(ApplicationModule):
                 await session.commit()
                 wd = wallet.to_dict()
                 if wallet.branch_id:
-                    from modules.melodi_branches.models.branch_model import BranchModel
-                    branch = await session.get(BranchModel, str(wallet.branch_id))
-                    if branch:
-                        wd["branch_name"] = branch.name
+                    from modules.melodi_wallet.services.branch_client import get_branch
+
+                    branch = await get_branch(str(wallet.branch_id), app=self.app)
+                    if branch and branch.get("name"):
+                        wd["branch_name"] = branch["name"]
                 return {"status": "success", "wallet": wd}
             except Exception as e:
                 return {"status": "error", "message": str(e)}
@@ -493,12 +495,9 @@ class MelodiWalletModule(ApplicationModule):
                 branch_ids = {w.branch_id for w in wallets if w.branch_id}
                 branches_map = {}
                 if branch_ids:
-                    from modules.melodi_branches.models.branch_model import BranchModel
-                    from sqlalchemy import select
-                    stmt = select(BranchModel).where(BranchModel.branch_id.in_(branch_ids))
-                    res = await session.execute(stmt)
-                    for b in res.scalars().all():
-                        branches_map[b.branch_id] = b.name
+                    from modules.melodi_wallet.services.branch_client import resolve_branch_names
+
+                    branches_map = await resolve_branch_names(branch_ids, app=self.app)
 
                 for w in wallets:
                     wd = w.to_dict()
@@ -517,10 +516,11 @@ class MelodiWalletModule(ApplicationModule):
                 wallet = await WalletService.get_wallet(session, wallet_id)
                 wd = wallet.to_dict()
                 if wallet.branch_id:
-                    from modules.melodi_branches.models.branch_model import BranchModel
-                    branch = await session.get(BranchModel, str(wallet.branch_id))
-                    if branch:
-                        wd["branch_name"] = branch.name
+                    from modules.melodi_wallet.services.branch_client import get_branch
+
+                    branch = await get_branch(str(wallet.branch_id), app=self.app)
+                    if branch and branch.get("name"):
+                        wd["branch_name"] = branch["name"]
                 return {"status": "success", "wallet": wd}
             except Exception as e:
                 return {"status": "error", "message": str(e)}

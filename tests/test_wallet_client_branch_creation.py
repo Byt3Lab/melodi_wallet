@@ -21,33 +21,31 @@ class TestWalletClientBranchCreation(unittest.TestCase):
             session = MagicMock()
             session.flush = AsyncMock()
 
-            # Mock 2 branches: 1 active, 1 inactive
-            branch1 = MagicMock()
-            branch1.branch_id = "branch_douala"
-            branch1.name = "Agence Douala Akwa"
-            branch1.code = "DLA-01"
-            branch1.currency_code = "XAF"
-            branch1.country = "Cameroun"
-            branch1.is_active = True
-
-            branch2 = MagicMock()
-            branch2.branch_id = "branch_abidjan"
-            branch2.name = "Agence Abidjan Plateau"
-            branch2.code = "ABJ-01"
-            branch2.currency_code = "XOF"
-            branch2.country = "Côte d'Ivoire"
-            branch2.is_active = True
-
-            # Mock DB result for branches
-            res_mock = MagicMock()
-            res_mock.scalars.return_value.all.return_value = [branch1, branch2]
-            session.execute = AsyncMock(return_value=res_mock)
+            branch1 = {
+                "branch_id": "branch_douala",
+                "name": "Agence Douala Akwa",
+                "code": "DLA-01",
+                "currency_code": "XAF",
+                "country": "Cameroun",
+                "is_active": True,
+            }
+            branch2 = {
+                "branch_id": "branch_abidjan",
+                "name": "Agence Abidjan Plateau",
+                "code": "ABJ-01",
+                "currency_code": "XOF",
+                "country": "Côte d'Ivoire",
+                "is_active": True,
+            }
 
             # Mock configs: branch1 enabled (max=2), branch2 disabled
             cfg1 = WalletBranchConfigModel(branch_id="branch_douala", is_enabled=True, max_wallets_per_user=2)
             cfg2 = WalletBranchConfigModel(branch_id="branch_abidjan", is_enabled=False, max_wallets_per_user=1)
 
-            with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.get_all_branch_configs", new=AsyncMock(return_value=[cfg1, cfg2])):
+            with (
+                patch("modules.melodi_wallet.services.branch_client.list_active_branches", new=AsyncMock(return_value=[branch1, branch2])),
+                patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.get_all_branch_configs", new=AsyncMock(return_value=[cfg1, cfg2])),
+            ):
                 with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.count_user_wallets_in_branch", new=AsyncMock(return_value=1)) as mock_count:
                     branches = await WalletService.get_authorized_branches(session, user_id="user_test_42")
 
@@ -69,21 +67,21 @@ class TestWalletClientBranchCreation(unittest.TestCase):
     def test_get_authorized_branches_quota_reached(self):
         async def run_test():
             session = MagicMock()
-            branch = MagicMock()
-            branch.branch_id = "branch_paris"
-            branch.name = "Agence Paris Centre"
-            branch.code = "PAR-01"
-            branch.currency_code = "EUR"
-            branch.country = "France"
-            branch.is_active = True
-
-            res_mock = MagicMock()
-            res_mock.scalars.return_value.all.return_value = [branch]
-            session.execute = AsyncMock(return_value=res_mock)
+            branch = {
+                "branch_id": "branch_paris",
+                "name": "Agence Paris Centre",
+                "code": "PAR-01",
+                "currency_code": "EUR",
+                "country": "France",
+                "is_active": True,
+            }
 
             cfg = WalletBranchConfigModel(branch_id="branch_paris", is_enabled=True, max_wallets_per_user=1)
 
-            with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.get_all_branch_configs", new=AsyncMock(return_value=[cfg])):
+            with (
+                patch("modules.melodi_wallet.services.branch_client.list_active_branches", new=AsyncMock(return_value=[branch])),
+                patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.get_all_branch_configs", new=AsyncMock(return_value=[cfg])),
+            ):
                 with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.count_user_wallets_in_branch", new=AsyncMock(return_value=1)):
                     branches = await WalletService.get_authorized_branches(session, user_id="user_full")
                     self.assertEqual(len(branches), 1)
@@ -98,17 +96,18 @@ class TestWalletClientBranchCreation(unittest.TestCase):
             session.flush = AsyncMock()
             session.commit = AsyncMock()
 
-            branch_mock = MagicMock()
-            branch_mock.branch_id = "branch_dla"
-            branch_mock.name = "Agence Douala"
-            branch_mock.country = "Cameroun"
-            branch_mock.currency_code = "XAF"
-            branch_mock.is_active = True
-            branch_mock.city_ref = None
+            branch_data = {
+                "branch_id": "branch_dla",
+                "name": "Agence Douala",
+                "country": "Cameroun",
+                "currency_code": "XAF",
+                "is_active": True,
+            }
 
-            session.get = AsyncMock(return_value=branch_mock)
-
-            with patch("modules.melodi_wallet.services.wallet_limit_service.WalletLimitService.validate_branch_wallet_limit", new=AsyncMock()) as mock_val_branch:
+            with (
+                patch("modules.melodi_wallet.services.branch_client.get_branch", new=AsyncMock(return_value=branch_data)),
+                patch("modules.melodi_wallet.services.wallet_limit_service.WalletLimitService.validate_branch_wallet_limit", new=AsyncMock()) as mock_val_branch,
+            ):
                 with patch("modules.melodi_wallet.services.wallet_limit_service.WalletLimitService.validate_wallet_creation_limit", new=AsyncMock()):
                     with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.get_wallets_by_user", new=AsyncMock(return_value=[])):
                         with patch("modules.melodi_wallet.repositories.wallet_repository.WalletRepository.create_wallet", new=AsyncMock()) as mock_create:
@@ -127,7 +126,7 @@ class TestWalletClientBranchCreation(unittest.TestCase):
                                 name="Mon Portefeuille Client"
                             )
 
-                            mock_val_branch.assert_called_once_with(session, "client_001", "branch_dla")
+                            mock_val_branch.assert_called_once_with(session, "client_001", "branch_dla", app=None)
                             mock_create.assert_called_once()
                             _, kwargs = mock_create.call_args
                             self.assertEqual(kwargs.get("branch_id"), "branch_dla")

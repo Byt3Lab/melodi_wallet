@@ -78,22 +78,19 @@ class WalletService:
         is_default: bool = False,
         module_instance=None
     ) -> WalletModel:
+        app = getattr(module_instance, "app", None)
         # 1. Validation obligatoire de l'agence hébergeuse et du quota utilisateur par agence
-        await WalletLimitService.validate_branch_wallet_limit(session, user_id, branch_id)
+        await WalletLimitService.validate_branch_wallet_limit(session, user_id, branch_id, app=app)
 
-        # 2. Récupération des informations de l'agence (devise et pays de rattachement)
-        from modules.melodi_branches.models.branch_model import BranchModel
-        branch = await session.get(BranchModel, str(branch_id))
+        # 2. Récupération des informations de l'agence (devise et pays de rattachement) via melodi_branches
+        from modules.melodi_wallet.services.branch_client import get_branch
+
+        branch = await get_branch(str(branch_id), app=app)
         if not branch:
             raise ValueError(f"Agence hébergeuse introuvable (ID: {branch_id}).")
 
-        branch_currency = branch.currency_code if branch and branch.currency_code else "XAF"
-
-        # Le pays de rattachement est celui de l'agence
-        branch_country_raw = getattr(branch, "country", None)
-        if not branch_country_raw and getattr(branch, "city_ref", None) and branch.city_ref and getattr(branch.city_ref, "region", None) and branch.city_ref.region.country:
-            branch_country_raw = branch.city_ref.region.country.name or branch.city_ref.region.country.code_iso
-
+        branch_currency = str(branch.get("currency_code") or "XAF")
+        branch_country_raw = branch.get("country") or branch.get("country_code")
         branch_country_code = WalletService.resolve_country_code(branch_country_raw) if branch_country_raw else None
 
         # Priorité absolue au pays de l'agence
@@ -163,20 +160,19 @@ class WalletService:
         return wallet
 
     @staticmethod
-    async def get_authorized_branches(session: AsyncSession, user_id: Optional[str] = None) -> List[Dict]:
-        from sqlalchemy import select
-        from modules.melodi_branches.models.branch_model import BranchModel
+    async def get_authorized_branches(session: AsyncSession, user_id: Optional[str] = None, *, app=None) -> List[Dict]:
+        from modules.melodi_wallet.services.branch_client import list_active_branches
 
-        stmt = select(BranchModel).where(BranchModel.is_active == True)
-        res = await session.execute(stmt)
-        branches = list(res.scalars().all())
-
+        branches = await list_active_branches(app=app)
         configs = await WalletRepository.get_all_branch_configs(session)
         configs_map = {c.branch_id: c for c in configs}
 
         authorized = []
         for b in branches:
-            cfg = configs_map.get(b.branch_id)
+            bid = str(b.get("branch_id") or b.get("id") or "")
+            if not bid:
+                continue
+            cfg = configs_map.get(bid)
             is_enabled = cfg.is_enabled if cfg else True
             if not is_enabled:
                 continue
@@ -184,15 +180,16 @@ class WalletService:
             max_wallets = cfg.max_wallets_per_user if cfg else 1
             user_count = 0
             if user_id:
-                user_count = await WalletRepository.count_user_wallets_in_branch(session, str(user_id), str(b.branch_id))
+                user_count = await WalletRepository.count_user_wallets_in_branch(session, str(user_id), bid)
 
-            country_code = WalletService.resolve_country_code(getattr(b, "country", None))
+            country_raw = b.get("country") or b.get("country_code") or ""
+            country_code = WalletService.resolve_country_code(country_raw)
             authorized.append({
-                "branch_id": str(b.branch_id),
-                "name": b.name,
-                "code": b.code or "",
-                "currency_code": getattr(b, "currency_code", "XAF") or "XAF",
-                "country": getattr(b, "country", "") or "",
+                "branch_id": bid,
+                "name": b.get("name", ""),
+                "code": b.get("code") or "",
+                "currency_code": b.get("currency_code") or "XAF",
+                "country": country_raw,
                 "country_code": country_code,
                 "max_wallets_per_user": max_wallets,
                 "user_wallets_count": user_count,

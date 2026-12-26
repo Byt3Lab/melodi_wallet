@@ -26,7 +26,7 @@
               <th class="pe-3 text-end">{{ t('melodi_wallet.action', 'Action') }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="wallet-branches-tbody">
             {% for b in branches %}
             <tr>
               <td class="ps-3">
@@ -94,12 +94,15 @@
               </div>
             </div>
             {% else %}
-            <tr>
+            <tr data-ds-pagination-ignore>
               <td colspan="6" class="text-center py-4 text-muted">{{ t('melodi_wallet.aucune_agence_trouvee_en', 'Aucune agence trouvée en base de données.') }}</td>
             </tr>
             {% endfor %}
           </tbody>
         </table>
+      </div>
+      <div class="px-3 pb-2">
+        <ds-pagination target="#wallet-branches-tbody" item-selector="tr" per-page="20"></ds-pagination>
       </div>
     </div>
   </div>

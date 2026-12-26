@@ -117,7 +117,8 @@ class WalletWebController:
                         )
                         await session.commit()
                 except Exception as e:
-                    print("Wallet action error:", e)
+                    import logging
+                    logging.getLogger("melodi_wallet.web").warning("Wallet action error: %s", e)
 
             redirect_url = "/admin/melodi_wallet"
             if filter_user_id:
@@ -132,29 +133,28 @@ class WalletWebController:
             try:
                 from sqlalchemy import select
                 from sqlalchemy.orm import selectinload
-                from modules.melodi_branches.models.branch_model import BranchModel
                 from base.models.user_model import UserModel
+                from modules.melodi_wallet.services.branch_client import list_active_branches
 
-                stmt_b = select(BranchModel).where(BranchModel.is_active == True)
-                res_b = await session.execute(stmt_b)
-                db_branches = list(res_b.scalars().all())
+                db_branches = await list_active_branches(app=request.module.app)
 
                 branch_configs = await WalletRepository.get_all_branch_configs(session)
                 cfg_map = {c.branch_id: c for c in branch_configs}
 
                 for b in db_branches:
-                    cfg = cfg_map.get(b.branch_id)
+                    bid = str(b.get("branch_id") or b.get("id") or "")
+                    if not bid:
+                        continue
+                    cfg = cfg_map.get(bid)
                     is_enabled = cfg.is_enabled if cfg else True
                     max_wallets = cfg.max_wallets_per_user if cfg else 1
-                    b_country = b.country or ""
-                    if not b_country and getattr(b, "city_ref", None) and b.city_ref and getattr(b.city_ref, "region", None) and b.city_ref.region.country:
-                        b_country = b.city_ref.region.country.name or b.city_ref.region.country.code_iso
+                    b_country = b.get("country") or b.get("country_code") or ""
                     b_country_code = WalletService.resolve_country_code(b_country)
                     b_info = {
-                        "id": b.branch_id,
-                        "name": b.name,
-                        "code": b.code or "",
-                        "currency_code": getattr(b, "currency_code", "XAF") or "XAF",
+                        "id": bid,
+                        "name": b.get("name", ""),
+                        "code": b.get("code") or "",
+                        "currency_code": b.get("currency_code") or "XAF",
                         "country": b_country or b_country_code,
                         "country_code": b_country_code,
                         "is_enabled": is_enabled,
@@ -180,7 +180,8 @@ class WalletWebController:
                     users.append(u_info)
                     users_map[u.user_id] = u_info
             except Exception as e:
-                print(f"Notice loading branches/users in wallet controller: {e}")
+                import logging
+                logging.getLogger("melodi_wallet.web").warning("Notice loading branches/users in wallet controller: %s", e)
 
             # Fetch wallets according to filter or all
             wallets = await WalletRepository.get_all_wallets(
@@ -287,7 +288,8 @@ class WalletWebController:
                         )
                         await session.commit()
                 except Exception as e:
-                    print(f"Error handling wallet action in detail view: {e}")
+                    import logging
+                    logging.getLogger("melodi_wallet.web").warning("Error handling wallet action in detail view: %s", e)
             return response.redirect(f"/admin/melodi_wallet/detail?id={wallet_id}")
 
         owner_info = None
@@ -317,7 +319,8 @@ class WalletWebController:
                         "phone": u_obj.contact.phone if u_obj.contact else "",
                     }
             except Exception as e:
-                print(f"Notice fetching owner info: {e}")
+                import logging
+                logging.getLogger("melodi_wallet.web").warning("Notice fetching owner info: %s", e)
 
         content = Component(module_name="melodi_wallet", name="admin_wallet_detail", context={
             "wallet": wallet,
@@ -376,29 +379,31 @@ class WalletWebController:
         all_branches = []
         async with request.module.app.db.get_session() as session:
             try:
-                from sqlalchemy import select
-                from modules.melodi_branches.models.branch_model import BranchModel
-                stmt_b = select(BranchModel).where(BranchModel.is_active == True)
-                res_b = await session.execute(stmt_b)
-                db_branches = list(res_b.scalars().all())
+                from modules.melodi_wallet.services.branch_client import list_active_branches
+
+                db_branches = await list_active_branches(app=request.module.app)
 
                 configs = await WalletRepository.get_all_branch_configs(session)
                 for c in configs:
                     branch_configs_map[c.branch_id] = c
 
                 for b in db_branches:
-                    cfg = branch_configs_map.get(b.branch_id)
+                    bid = str(b.get("branch_id") or b.get("id") or "")
+                    if not bid:
+                        continue
+                    cfg = branch_configs_map.get(bid)
                     all_branches.append({
-                        "branch_id": b.branch_id,
-                        "name": b.name,
-                        "code": b.code or "",
-                        "currency_code": getattr(b, "currency_code", "XAF") or "XAF",
-                        "country": b.country or "",
+                        "branch_id": bid,
+                        "name": b.get("name", ""),
+                        "code": b.get("code") or "",
+                        "currency_code": b.get("currency_code") or "XAF",
+                        "country": b.get("country") or b.get("country_code") or "",
                         "is_enabled": cfg.is_enabled if cfg else True,
                         "max_wallets_per_user": cfg.max_wallets_per_user if cfg else 1,
                     })
             except Exception as e:
-                print(f"Error loading branch configs: {e}")
+                import logging
+                logging.getLogger("melodi_wallet.web").warning("Error loading branch configs: %s", e)
 
         content = Component(module_name="melodi_wallet", name="admin_branches", context={
             "branches": all_branches,
