@@ -1,7 +1,7 @@
 from __future__ import annotations
 from decimal import Decimal
 from typing import Any
-from core.module import ApplicationModule, Permission
+from core.module import ApplicationModule, Perm
 from .controllers.web import WalletWebController
 from .controllers.api import WalletAPIController
 from .services.wallet_service import WalletService
@@ -17,19 +17,18 @@ from .services.wallet_event_publisher import WalletEventPublisher
 
 class MelodiWalletModule(ApplicationModule):
 
-    def _get_permissions(self):
-        return [
-            Permission(self, "wallet:read", "Consulter les portefeuilles et les relevés de transactions"),
-            Permission(self, "wallet:write", "Créer et modifier les portefeuilles"),
-            Permission(self, "wallet:create", "Créer de nouveaux portefeuilles numériques"),
-            Permission(self, "wallet:deposit", "Approvisionner un portefeuille numérique"),
-            Permission(self, "wallet:withdraw", "Effectuer un retrait de portefeuille"),
-            Permission(self, "wallet:transfer", "Effectuer un transfert inter-portefeuilles"),
-            Permission(self, "wallet:pay_invoice", "Régler des factures via portefeuille"),
-            Permission(self, "wallet:view_transactions", "Consulter le grand livre des transactions"),
-            Permission(self, "wallet:manage_limits", "Gérer les plafonds et limites par pays"),
-            Permission(self, "wallet:admin", "Administration complète des portefeuilles"),
-        ]
+    permissions = [
+        Perm("wallet:read", "Consulter les portefeuilles et les relevés de transactions"),
+        Perm("wallet:write", "Créer et modifier les portefeuilles"),
+        Perm("wallet:create", "Créer de nouveaux portefeuilles numériques"),
+        Perm("wallet:deposit", "Approvisionner un portefeuille numérique"),
+        Perm("wallet:withdraw", "Effectuer un retrait de portefeuille"),
+        Perm("wallet:transfer", "Effectuer un transfert inter-portefeuilles"),
+        Perm("wallet:pay_invoice", "Régler des factures via portefeuille"),
+        Perm("wallet:view_transactions", "Consulter le grand livre des transactions"),
+        Perm("wallet:manage_limits", "Gérer les plafonds et limites par pays"),
+        Perm("wallet:admin", "Administration complète des portefeuilles"),
+    ]
 
     async def run_dev_migrations(self):
         """Création automatique des tables du module Wallet."""
@@ -79,7 +78,6 @@ class MelodiWalletModule(ApplicationModule):
 
     async def load(self):
         """Initialisation et démarrage du module Wallet."""
-        self.permissions = self._get_permissions()
 
         # Migrations dev
         if self.app.server.app.debug:
