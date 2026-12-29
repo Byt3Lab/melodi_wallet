@@ -4,7 +4,6 @@
     "title": "MELODI Wallet",
     "description": "Gestion des portefeuilles numériques, ledger transactionnel et paiements.",
     "depends": [
-        "melodi_treasury",
-        "melodi_invoicing"
+        "melodi_branches"
     ]
 }
